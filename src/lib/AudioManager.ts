@@ -153,6 +153,14 @@ class AudioManagerSingleton {
     console.log('[AudioManager] App in foreground');
     this.isInForeground = true;
     
+    // Silence HTML elements to use Web Audio
+    Object.values(this.ambientSources).forEach(src => { 
+      if (src?.element) src.element.volume = 0; 
+    });
+    Object.values(this.neuralSources).forEach(src => { 
+      if (src?.element) src.element.volume = 0; 
+    });
+    
     if (this.state.isPlaying && this.state.userUnlockedAudio) {
       setTimeout(() => this.resumeAll(), 100);
     }
@@ -162,6 +170,15 @@ class AudioManagerSingleton {
     console.log('[AudioManager] App in background - switching to HTML audio');
     this.isInForeground = false;
     this.softPauseTimersOnly();
+    
+    // Set HTML element volumes for background playback
+    Object.entries(this.ambientSources).forEach(([key, src]) => {
+      if (src?.element && src.isActive) {
+        const volumeKey = `${key}Volume` as keyof AudioState;
+        const volume = this.state[volumeKey] as number;
+        src.element.volume = Math.min(1, this.mapAmbientVolume(volume) * this.ambientBaseMultiplier);
+      }
+    });
     
     // Switch neural to HTML audio for background continuity
     if (this.state.isPlaying && this.state.activeMode) {
@@ -742,12 +759,17 @@ class AudioManagerSingleton {
     if (!ambientSource) return;
 
     if (volume > 0) {
-      // Activate ambient sound (gain only)
+      // Activate ambient sound
       ambientSource.isActive = true;
+      const mappedVolume = Math.min(1, this.mapAmbientVolume(volume) * this.ambientBaseMultiplier);
+      
+      // Update Web Audio gain
       if (ambientSource.gain) {
-        const mappedVolume = Math.min(1, this.mapAmbientVolume(volume) * this.ambientBaseMultiplier);
         this.smoothGain(ambientSource.gain.gain, mappedVolume, 0.1);
       }
+      
+      // Update HTML element volume (used in background or if Web Audio fails)
+      ambientSource.element.volume = this.isInForeground ? 0 : mappedVolume;
 
       // Play ONLY if a session is active and audio is unlocked
       if (this.state.isPlaying && this.state.userUnlockedAudio) {
@@ -761,6 +783,7 @@ class AudioManagerSingleton {
       if (ambientSource.gain) {
         this.smoothGain(ambientSource.gain.gain, 0, 0.1);
       }
+      ambientSource.element.volume = 0;
       ambientSource.element.pause();
     }
   }
