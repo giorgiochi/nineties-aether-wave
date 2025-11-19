@@ -153,12 +153,12 @@ class AudioManagerSingleton {
     console.log('[AudioManager] App in foreground');
     this.isInForeground = true;
     
-    // Silence HTML elements to use Web Audio
+    // Mute HTML elements (keep volume for Web Audio routing)
     Object.values(this.ambientSources).forEach(src => { 
-      if (src?.element) src.element.volume = 0; 
+      if (src?.element) src.element.muted = true; 
     });
     Object.values(this.neuralSources).forEach(src => { 
-      if (src?.element) src.element.volume = 0; 
+      if (src?.element) src.element.muted = true; 
     });
     
     if (this.state.isPlaying && this.state.userUnlockedAudio) {
@@ -176,6 +176,7 @@ class AudioManagerSingleton {
       if (src?.element && src.isActive) {
         const volumeKey = `${key}Volume` as keyof AudioState;
         const volume = this.state[volumeKey] as number;
+        src.element.muted = false;
         src.element.volume = Math.min(1, this.mapAmbientVolume(volume) * this.ambientBaseMultiplier);
       }
     });
@@ -259,7 +260,7 @@ class AudioManagerSingleton {
       audio.setAttribute('playsinline', 'true');
       audio.preload = 'auto';
       audio.crossOrigin = 'anonymous';
-      audio.volume = 0; // Silence element output; Web Audio handles gain
+      audio.volume = 1; // Full volume; Web Audio or muted flag controls output
       
       audio.addEventListener('error', (e) => {
         console.error(`[AudioManager] Error loading ${key} from ${src}:`, e);
@@ -768,8 +769,8 @@ class AudioManagerSingleton {
         this.smoothGain(ambientSource.gain.gain, mappedVolume, 0.1);
       }
       
-      // Update HTML element volume (used in background or if Web Audio fails)
-      ambientSource.element.volume = this.isInForeground ? 0 : mappedVolume;
+      // Always keep HTML element volume in sync (muted in foreground)
+      ambientSource.element.volume = mappedVolume;
 
       // Play ONLY if a session is active and audio is unlocked
       if (this.state.isPlaying && this.state.userUnlockedAudio) {
@@ -783,7 +784,6 @@ class AudioManagerSingleton {
       if (ambientSource.gain) {
         this.smoothGain(ambientSource.gain.gain, 0, 0.1);
       }
-      ambientSource.element.volume = 0;
       ambientSource.element.pause();
     }
   }
